@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#000000">
+  <title>Видео</title>
+  <style>
+    html, body { margin: 0; background: #000; overflow: hidden; }
+    video { display: block; width: 100vw; height: 100vh; height: 100dvh; object-fit: contain; background: #000; }
+    button { position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%); padding: 12px 20px; border: 1px solid #fff; border-radius: 999px; background: #161616ee; color: #fff; font: 600 16px system-ui, sans-serif; cursor: pointer; }
+  </style>
+</head>
+<body>
+  <video aria-label="Видео из TikTok" autoplay loop playsinline controls>
+    <source src="tiktok-7302762810180668705.mp4" type="video/mp4">
+    <a href="tiktok-7302762810180668705.mp4">Открыть видео</a>
+  </video>
+  <button type="button" hidden>Включить звук</button>
+  <script>
+    const video = document.querySelector('video');
+    const sound = document.querySelector('button');
+    video.play().catch((error) => {
+      if (error.name !== 'NotAllowedError') return;
+      video.muted = true;
+      sound.hidden = false;
+      video.play().catch(() => {});
+    });
+    sound.addEventListener('click', () => {
+      video.muted = false;
+      video.play().then(() => { sound.hidden = true; }).catch(() => {});
+    });
+    video.addEventListener('volumechange', () => {
+      if (!video.muted && video.volume > 0 && !video.paused) sound.hidden = true;
+    });
+  </script>
+</body>
+</html>
