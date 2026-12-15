@@ -1,0 +1,4 @@
+*
+!Dockerfile
+!watchdog.py
+!worker.py
