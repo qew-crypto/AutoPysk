@@ -26,9 +26,15 @@ def api(path, payload=None):
     request = Request('https://api.smolmachines.com/v1' + path, data=data, headers=headers)
     try:
         with CLIENT.open(request, timeout=90) as response:
-            return json.load(response)
+            body = response.read()
+            return json.loads(body) if body else {}
     except HTTPError as error:
-        raise SystemExit(f'Smol Cloud API returned HTTP {error.code}') from None
+        try:
+            code = json.loads(error.read(8192)).get('code', '')
+        except (ValueError, AttributeError):
+            code = ''
+        safe_code = f' ({code})' if isinstance(code, str) and re.fullmatch(r'[a-zA-Z0-9_-]{1,80}', code) else ''
+        raise SystemExit(f'Smol Cloud API {request.get_method()} returned HTTP {error.code}{safe_code}') from None
 
 
 def machine_for(host):
@@ -58,13 +64,18 @@ def run(recover):
     machine = machine_for(site.hostname)
     state = api(machine).get('state')
     print(f'Machine: {state}', flush=True)
-    if state == 'stopped':
+    if state in ('stopped', 'error'):
         if not recover:
-            print('Would start the machine; check-only mode.')
+            print(f'Would explicitly start the machine from {state}; check-only mode.')
             return
-        result = api(machine + '/exec?output=text', {'command': ['true']})
-        if result.get('exitCode') != 0:
-            raise SystemExit('Could not start the existing machine.')
+        print(f'Requesting explicit start from {state}.', flush=True)
+        api(machine + '/start', {})
+        state = api(machine).get('state')
+        if state in ('starting', 'created', 'provisioning'):
+            print(f'Start accepted; wait for startup ({state}).')
+            return
+        if state != 'started':
+            raise SystemExit(f'Explicit start did not bring the machine up (state: {state}).')
     elif state != 'started':
         print('Skipped: machine is in another lifecycle state.')
         return

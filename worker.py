@@ -45,7 +45,10 @@ def main():
             print('Network request failed or timed out.', file=sys.stderr, flush=True)
         if args.once:
             return exit_code
-        shutdown.wait(interval)
+        delay = max(interval, 900) if exit_code else interval
+        if exit_code:
+            print(f'Check failed; next attempt in {delay} seconds.', flush=True)
+        shutdown.wait(delay)
     return 0
 
 
