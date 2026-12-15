@@ -17,6 +17,12 @@ CLIENT = build_opener(NoRedirect())
 CADDY = ['caddy', 'run', '--config', '/etc/smol-desktop/Caddyfile', '--adapter', 'caddyfile']
 
 
+class SmolApiError(SystemExit):
+    def __init__(self, status, message):
+        super().__init__(message)
+        self.status = status
+
+
 def api(path, payload=None):
     headers = {'Authorization': 'Bearer ' + os.environ['SMOL_CLOUD_TOKEN']}
     data = None
@@ -30,11 +36,22 @@ def api(path, payload=None):
             return json.loads(body) if body else {}
     except HTTPError as error:
         try:
-            code = json.loads(error.read(8192)).get('code', '')
-        except (ValueError, AttributeError):
-            code = ''
+            problem = json.loads(error.read(8192))
+        except ValueError:
+            problem = {}
+        if not isinstance(problem, dict):
+            problem = {}
+        code = problem.get('code', '')
         safe_code = f' ({code})' if isinstance(code, str) and re.fullmatch(r'[a-zA-Z0-9_-]{1,80}', code) else ''
-        raise SystemExit(f'Smol Cloud API {request.get_method()} returned HTTP {error.code}{safe_code}') from None
+        detail = problem.get('detail') or problem.get('message') or ''
+        safe_detail = ''
+        if path.endswith('/start') and isinstance(detail, str):
+            detail = detail.replace(os.environ['SMOL_CLOUD_TOKEN'], '[secret]')
+            detail = re.sub(r'(?i)\b(?:mach|node|job|run|ckpt)-[a-z0-9-]+\b|\b[0-9a-f]{20,}\b', '[id]', detail)
+            detail = ' '.join(detail.split())[:240]
+            if detail:
+                safe_detail = f': {detail}'
+        raise SmolApiError(error.code, f'Smol Cloud API {request.get_method()} returned HTTP {error.code}{safe_code}{safe_detail}') from None
 
 
 def machine_for(host):
@@ -69,8 +86,19 @@ def run(recover):
             print(f'Would explicitly start the machine from {state}; check-only mode.')
             return
         print(f'Requesting explicit start from {state}.', flush=True)
-        api(machine + '/start', {})
-        state = api(machine).get('state')
+        try:
+            api(machine + '/start', {})
+        except SmolApiError as error:
+            if error.status != 409:
+                raise
+            current = api(machine)
+            state = current.get('state')
+            if state not in ('started', 'starting', 'provisioning'):
+                recovery = 'yes' if current.get('recovery') else 'no'
+                raise SystemExit(f'{error}. State after conflict: {state}; recovery point: {recovery}.') from None
+            print(f'Start conflicted, but machine state is now {state}; no second start.', flush=True)
+        else:
+            state = api(machine).get('state')
         if state in ('starting', 'created', 'provisioning'):
             print(f'Start accepted; wait for startup ({state}).')
             return
