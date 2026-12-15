@@ -5,7 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Переход к видео</title>
   <script>
-    location.replace(location.hostname === 'qew-crypto.github.io' ? '/AutoPysk/' : '/');
+    const projectPath = /^\/AutoPysk(?:\/|$)/i.test(location.pathname);
+    const home = location.hostname === 'pornohub.tech' ? '/' :
+      (location.hostname === 'qew-crypto.github.io' || projectPath ? '/AutoPysk/' : '/');
+    if (location.pathname !== home) location.replace(home);
   </script>
 </head>
 <body><a href="https://qew-crypto.github.io/AutoPysk/">Открыть видео</a></body>
